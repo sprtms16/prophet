@@ -1,0 +1,188 @@
+version: '3.8'
+
+services:
+  # === MariaDB Primary ===
+  mariadb-primary:
+    image: mariadb:10.11
+    container_name: bot-mariadb-primary
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USERNAME}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mariadb-primary-data:/var/lib/mysql
+    command: >
+      --server-id=1
+      --log-bin=mysql-bin
+      --binlog-format=ROW
+    networks:
+      - bot-network
+
+  # === MariaDB Replica ===
+  mariadb-replica:
+    image: mariadb:10.11
+    container_name: bot-mariadb-replica
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - mariadb-replica-data:/var/lib/mysql
+    command: >
+      --server-id=2
+      --relay-log=relay-bin
+      --read-only=1
+    depends_on:
+      - mariadb-primary
+    networks:
+      - bot-network
+
+  # === Redis ===
+  redis:
+    image: redis:7-alpine
+    container_name: bot-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - bot-network
+
+  # === Backend Blue ===
+  bot-app-blue:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bot-app-blue
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: blue
+      SERVER_PORT: 8080
+      MANAGEMENT_SERVER_PORT: 8081
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    depends_on:
+      - mariadb-primary
+      - mariadb-replica
+      - redis
+    networks:
+      - bot-network
+
+  # === Backend Green ===
+  bot-app-green:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bot-app-green
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: green
+      SERVER_PORT: 8080
+      MANAGEMENT_SERVER_PORT: 8081
+    ports:
+      - "8090:8080"
+      - "8091:8081"
+    depends_on:
+      - mariadb-primary
+      - mariadb-replica
+      - redis
+    networks:
+      - bot-network
+
+  # === Nginx ===
+  nginx:
+    image: nginx:alpine
+    container_name: bot-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./frontend/dist:/usr/share/nginx/html
+    depends_on:
+      - bot-app-blue
+    networks:
+      - bot-network
+
+  # === Prometheus ===
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: bot-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    networks:
+      - bot-network
+
+  # === Grafana ===
+  grafana:
+    image: grafana/grafana:latest
+    container_name: bot-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - bot-network
+
+  # === Loki ===
+  loki:
+    image: grafana/loki:latest
+    container_name: bot-loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./infra/loki/loki-config.yml:/etc/loki/loki-config.yml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/loki-config.yml
+    networks:
+      - bot-network
+
+  # === Promtail ===
+  promtail:
+    image: grafana/promtail:latest
+    container_name: bot-promtail
+    restart: unless-stopped
+    volumes:
+      - ./infra/loki/promtail-config.yml:/etc/promtail/promtail-config.yml
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/promtail-config.yml
+    depends_on:
+      - loki
+    networks:
+      - bot-network
+
+volumes:
+  mariadb-primary-data:
+  mariadb-replica-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+
+networks:
+  bot-network:
+    driver: bridge
