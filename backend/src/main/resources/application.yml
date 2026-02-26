@@ -1,0 +1,108 @@
+spring:
+    application:
+        name: realestatebot
+
+    # === DataSource (Primary) ===
+    datasource:
+        primary:
+            driver-class-name: org.mariadb.jdbc.Driver
+            jdbc-url: jdbc:mariadb://${DB_PRIMARY_HOST:localhost}:${DB_PRIMARY_PORT:3306}/${DB_NAME:realestatebot}
+            username: ${DB_USERNAME:botuser}
+            password: ${DB_PASSWORD:password}
+        replica:
+            driver-class-name: org.mariadb.jdbc.Driver
+            jdbc-url: jdbc:mariadb://${DB_REPLICA_HOST:localhost}:${DB_REPLICA_PORT:3307}/${DB_NAME:realestatebot}
+            username: ${DB_USERNAME:botuser}
+            password: ${DB_PASSWORD:password}
+
+    # === JPA ===
+    jpa:
+        hibernate:
+            ddl-auto: validate
+        properties:
+            hibernate:
+                dialect: org.hibernate.dialect.MariaDBDialect
+        open-in-view: false
+
+    # === Flyway ===
+    flyway:
+        enabled: true
+        locations: classpath:db/migration
+        baseline-on-migrate: true
+
+    # === Redis ===
+    data:
+        redis:
+            host: ${REDIS_HOST:localhost}
+            port: ${REDIS_PORT:6379}
+
+    # === Session ===
+    session:
+        store-type: redis
+        timeout: 1800
+
+    # === Security (OAuth2 - Discord) ===
+    security:
+        oauth2:
+            client:
+                registration:
+                    discord:
+                        client-id: ${DISCORD_OAUTH2_CLIENT_ID}
+                        client-secret: ${DISCORD_OAUTH2_CLIENT_SECRET}
+                        scope: identify,guilds
+                        authorization-grant-type: authorization_code
+                        redirect-uri: "{baseUrl}/login/oauth2/code/discord"
+                provider:
+                    discord:
+                        authorization-uri: https://discord.com/api/oauth2/authorize
+                        token-uri: https://discord.com/api/oauth2/token
+                        user-info-uri: https://discord.com/api/users/@me
+                        user-name-attribute: username
+
+    # === Cache ===
+    cache:
+        type: redis
+        redis:
+            time-to-live: 3600000
+
+# === Server ===
+server:
+    port: 8080
+
+# === Actuator ===
+management:
+    server:
+        port: 8081
+    endpoints:
+        web:
+            exposure:
+                include: health,info,prometheus,metrics
+    metrics:
+        tags:
+            application: ${spring.application.name}
+
+# === Gemini API ===
+gemini:
+    api-key: ${GEMINI_API_KEY}
+    model: gemini-2.0-flash
+    base-url: https://generativelanguage.googleapis.com/v1beta
+    retry:
+        max-attempts: 3
+        initial-delay-ms: 1000
+        multiplier: 2.0
+
+# === Naver News API ===
+naver:
+    client-id: ${NAVER_CLIENT_ID}
+    client-secret: ${NAVER_CLIENT_SECRET}
+
+# === Discord Bot ===
+discord:
+    bot-token: ${DISCORD_BOT_TOKEN}
+    webhook-url: ${DISCORD_WEBHOOK_URL}
+
+# === Logging ===
+logging:
+    level:
+        root: INFO
+        com.example.realestatebot: DEBUG

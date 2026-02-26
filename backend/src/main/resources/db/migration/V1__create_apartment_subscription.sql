@@ -1,0 +1,12 @@
+CREATE TABLE apartment_subscription (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    apartment_name VARCHAR(255) NOT NULL,
+    guild_id VARCHAR(50) NOT NULL,
+    channel_id VARCHAR(50) NOT NULL,
+    user_id VARCHAR(50) NOT NULL,
+    dnd_start_hour INT DEFAULT 23,
+    dnd_end_hour INT DEFAULT 7,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
